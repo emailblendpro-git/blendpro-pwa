@@ -6,6 +6,7 @@ import api from '../services/api';
 import { useUsuario } from '../hooks/useUsuario';
 import { dividirEmDias, ordenarParadas, distanciaRota, linksGoogleMaps } from '../utils/roteirizador';
 
+const TOLERANCIAS = { regiao: 0.6, flexivel: 0.35, igual: 0 };
 const CORES = ['#38bdf8', '#f59e0b', '#22c55e', '#e879f9'];
 
 const montarEndereco = (m) => {
@@ -37,6 +38,7 @@ export default function Roteirizador() {
     const [incluidas, setIncluidas] = useState(new Set());
     const [numDias, setNumDias] = useState(2);
     const [dias, setDias] = useState(null);
+    const [equilibrio, setEquilibrio] = useState('regiao');
 
     const [geoProgresso, setGeoProgresso] = useState(null);
     const [manual, setManual] = useState({});
@@ -74,7 +76,7 @@ export default function Roteirizador() {
     );
 
     const base = useMemo(
-        () => (partida ? { lat: partida.latitude, lng: partida.longitude } : null),
+        () => (partida ? { lat: Number(partida.latitude), lng: Number(partida.longitude) } : null),
         [partida]
     );
 
@@ -134,15 +136,15 @@ export default function Roteirizador() {
                 serial: m.numero_serie,
                 nome: m.nome_cliente || m.numero_serie,
                 endereco: montarEndereco(m),
-                lat: m.latitude,
-                lng: m.longitude,
+                lat: Number(m.latitude),
+                lng: Number(m.longitude),
             })),
         [comCoord, incluidas]
     );
 
     const gerarRotas = () => {
         if (paradasSelecionadas.length === 0) return;
-        const grupos = dividirEmDias(paradasSelecionadas, numDias, base);
+        const grupos = dividirEmDias(paradasSelecionadas, numDias, base, TOLERANCIAS[equilibrio]);
         setDias(grupos.map((g) => ordenarParadas(g, base)));
     };
 
@@ -320,6 +322,15 @@ export default function Roteirizador() {
                                 {n} dia{n > 1 ? 's' : ''}
                             </button>
                         ))}
+                        <select
+                            aria-label="Equilíbrio entre os dias"
+                            style={styles.input}
+                            value={equilibrio}
+                            onChange={(e) => { setEquilibrio(e.target.value); setDias(null); }}>
+                            <option value="regiao">Por região (dias mais separados)</option>
+                            <option value="flexivel">Equilíbrio flexível (±35%)</option>
+                            <option value="igual">Mesma quantidade de paradas</option>
+                        </select>
                         <button style={styles.botaoVerde} onClick={gerarRotas} disabled={paradasSelecionadas.length === 0}>
                             🧭 Gerar rotas
                         </button>
