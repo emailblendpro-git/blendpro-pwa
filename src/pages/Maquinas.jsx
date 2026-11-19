@@ -311,6 +311,11 @@ export default function Maquinas() {
                     <h2 style={styles.pageTitulo}>Máquinas</h2>
                     <div style={{ display: 'flex', gap: '10px' }}>
                         {podeManutencao && (
+                            <button style={styles.botaoFolha} onClick={() => navigate('/roteirizador')}>
+                                🧭 Roteirizador
+                            </button>
+                        )}
+                        {podeManutencao && (
                             <button style={styles.botaoFolha} onClick={() => setMostrarFolha(true)}>
                                 🖨️ Folha de Abastecimento
                             </button>
