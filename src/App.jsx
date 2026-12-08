@@ -17,6 +17,7 @@ import ComprovanteAbastecimento from './pages/ComprovanteAbastecimento';
 import ComprovantesLote from './pages/ComprovantesLote';
 import LancamentosFaturamento from './pages/LancamentosFaturamento';
 import FolhaAbastecimento from './pages/FolhaAbastecimento';
+import FolhaEmergencia from './pages/FolhaEmergencia';
 import Roteirizador from './pages/Roteirizador';
 import { useUsuario } from './hooks/useUsuario';
 
@@ -118,6 +119,14 @@ export default function App() {
           <RotaProtegida>
             <RotaRestrita perfisPermitidos={['master', 'operador_interno', 'operador_externo']}>
               <FolhaAbastecimento />
+            </RotaRestrita>
+          </RotaProtegida>
+        } />
+
+        <Route path="/maquinas/folha-emergencia" element={
+          <RotaProtegida>
+            <RotaRestrita perfisPermitidos={['master', 'operador_interno', 'operador_externo']}>
+              <FolhaEmergencia />
             </RotaRestrita>
           </RotaProtegida>
         } />

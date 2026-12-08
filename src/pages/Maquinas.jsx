@@ -320,6 +320,11 @@ export default function Maquinas() {
                                 🖨️ Folha de Abastecimento
                             </button>
                         )}
+                        {podeManutencao && (
+                            <button style={styles.botaoFolha} onClick={() => window.open('/maquinas/folha-emergencia', '_blank')}>
+                                🚨 Folha de Emergência
+                            </button>
+                        )}
                         {selecionadas.size > 0 && (
                             <button style={styles.botaoImprimirLote} onClick={imprimirSelecionadas}>
                                 🖨️ Imprimir selecionadas ({selecionadas.size})
