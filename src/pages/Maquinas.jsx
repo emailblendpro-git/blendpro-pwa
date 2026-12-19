@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useUsuario } from '../hooks/useUsuario';
@@ -45,6 +45,10 @@ export default function Maquinas() {
 
     const painelRef = useScrollAoSelecionar(maquinaSelecionada?.numero_serie);
     useEffect(() => { setMovimento(null); }, [maquinaSelecionada?.numero_serie]);
+    const movimentoAberto = !!movimento;
+    useEffect(() => {
+        if (movimentoAberto) movimentoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [movimentoAberto]);
     const [clientes, setClientes] = useState([]);
     const [produtos, setProdutos] = useState([]);
     const [usuarios, setUsuarios] = useState([]);
@@ -63,6 +67,7 @@ export default function Maquinas() {
     const [folhaAno, setFolhaAno] = useState(String(new Date().getFullYear()));
     const [dataEfetiva, setDataEfetiva] = useState(hojeLocal());
     const [movimento, setMovimento] = useState(null);
+    const movimentoRef = useRef(null);
     const [salvandoMov, setSalvandoMov] = useState(false);
     const [formOperacional, setFormOperacional] = useState({
         vol1: '3000', vol2: '3000', fat1: '19.0', fat2: '66.0', mlx_segundo: '9.5',
@@ -565,7 +570,7 @@ export default function Maquinas() {
                                 </div>
 
                                 {podeGerenciar && movimento && (
-                                    <div style={styles.secaoOperadores}>
+                                    <div ref={movimentoRef} style={styles.secaoOperadores}>
                                         <h4 style={styles.secaoTitulo}>🔄 Movimentar máquina</h4>
                                         <div style={styles.form}>
                                             <select style={styles.input} value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value, status_destino: '' })}>
