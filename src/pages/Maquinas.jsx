@@ -44,6 +44,7 @@ export default function Maquinas() {
     const [maquinaSelecionada, setMaquinaSelecionada] = useState(null);
 
     const painelRef = useScrollAoSelecionar(maquinaSelecionada?.numero_serie);
+    useEffect(() => { setMovimento(null); }, [maquinaSelecionada?.numero_serie]);
     const [clientes, setClientes] = useState([]);
     const [produtos, setProdutos] = useState([]);
     const [usuarios, setUsuarios] = useState([]);
@@ -61,6 +62,8 @@ export default function Maquinas() {
     const [folhaMes, setFolhaMes] = useState(String(new Date().getMonth() + 1));
     const [folhaAno, setFolhaAno] = useState(String(new Date().getFullYear()));
     const [dataEfetiva, setDataEfetiva] = useState(hojeLocal());
+    const [movimento, setMovimento] = useState(null);
+    const [salvandoMov, setSalvandoMov] = useState(false);
     const [formOperacional, setFormOperacional] = useState({
         vol1: '3000', vol2: '3000', fat1: '19.0', fat2: '66.0', mlx_segundo: '9.5',
     });
@@ -184,6 +187,65 @@ export default function Maquinas() {
             setMaquinaSelecionada(res.data);
         } catch {
             alert('Erro ao remover operador.');
+        }
+    };
+
+    const abrirMovimento = (maq) => {
+        const instalada = !!maq.id_cliente && maq.status !== 'Em Estoque';
+        setMovimento({
+            tipo: instalada ? 'transferir' : 'instalar',
+            id_cliente: '',
+            data: hojeLocal(),
+            motivo: '',
+            status_destino: '',
+            nome_local: '',
+            id_vendedor: '',
+            id_produto: '',
+            valor_unitario_atual: '',
+        });
+    };
+
+    const confirmarMovimento = async () => {
+        const maq = maquinaSelecionada;
+        const m = movimento;
+        if (m.tipo !== 'retirar' && !m.id_cliente) {
+            alert('Selecione o cliente de destino.');
+            return;
+        }
+        const nomeDestino = clientes.find((c) => c.id === m.id_cliente)?.nome_cliente;
+        const resumo = m.tipo === 'instalar'
+            ? `Instalar ${maq.numero_serie} em ${nomeDestino}?`
+            : m.tipo === 'transferir'
+                ? `Transferir ${maq.numero_serie} de ${maq.nome_cliente} para ${nomeDestino}?\n\nOperadores autorizados serão removidos.`
+                : `Retirar ${maq.numero_serie} de ${maq.nome_cliente} (volta ao estoque)?\n\nOperadores autorizados serão removidos.`;
+        if (!confirm(resumo)) return;
+        setSalvandoMov(true);
+        try {
+            const valor = m.valor_unitario_atual
+                ? parseFloat(String(m.valor_unitario_atual).replace(',', '.'))
+                : null;
+            await api.post(`/maquinas/${maq.numero_serie}/movimentar`, {
+                tipo: m.tipo,
+                id_cliente: m.tipo === 'retirar' ? undefined : m.id_cliente,
+                data: m.data,
+                motivo: m.motivo || undefined,
+                status_destino: m.status_destino || undefined,
+                nome_local: m.nome_local || undefined,
+                id_vendedor: m.id_vendedor || undefined,
+                id_produto: m.id_produto || undefined,
+                valor_unitario_atual: valor,
+            });
+            alert('Movimentação registrada!');
+            setMovimento(null);
+            const resMaquina = await api.get(`/maquinas/${maq.numero_serie}`);
+            setMaquinaSelecionada(resMaquina.data);
+            carregarHistoricoVinculo(maq.numero_serie);
+            const res = await api.get('/maquinas');
+            setMaquinas(res.data);
+        } catch (e) {
+            alert(e.response?.data?.erro || 'Erro ao movimentar máquina.');
+        } finally {
+            setSalvandoMov(false);
         }
     };
 
@@ -450,6 +512,11 @@ export default function Maquinas() {
                                         📍 Como chegar
                                     </button>
                                 )}
+                                {podeGerenciar && !editando && (
+                                    <button style={{ ...styles.botaoEditar, backgroundColor: '#38bdf8' }} onClick={() => movimento ? setMovimento(null) : abrirMovimento(maquinaSelecionada)}>
+                                        🔄 Movimentar
+                                    </button>
+                                )}
                                 {podeGerenciar && (
                                     <button style={styles.botaoEditar} onClick={() => {
                                         if (!editando) {
@@ -467,7 +534,7 @@ export default function Maquinas() {
                                         {editando ? '✕ Cancelar' : '✏️ Editar'}
                                     </button>
                                 )}
-                                <button style={styles.botaoFechar} onClick={() => setMaquinaSelecionada(null)}>
+                                <button style={styles.botaoFechar} onClick={() => { setMaquinaSelecionada(null); setMovimento(null); }}>
                                     ✕ Fechar
                                 </button>
                             </div>
@@ -496,6 +563,70 @@ export default function Maquinas() {
                                     </div>
                                     <div style={styles.painelCampo}><span style={styles.painelLabel}>Notas Internas</span><span>{maquinaSelecionada.notas_internas || '—'}</span></div>
                                 </div>
+
+                                {podeGerenciar && movimento && (
+                                    <div style={styles.secaoOperadores}>
+                                        <h4 style={styles.secaoTitulo}>🔄 Movimentar máquina</h4>
+                                        <div style={styles.form}>
+                                            <select style={styles.input} value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value, status_destino: '' })}>
+                                                <option value="instalar">Instalar em cliente (estoque → cliente)</option>
+                                                <option value="transferir">Transferir para outro cliente</option>
+                                                <option value="retirar">Retirar do cliente (volta ao estoque)</option>
+                                            </select>
+                                            <p style={{ color: '#94a3b8', fontSize: '13px', margin: 0 }}>
+                                                Atual: {maquinaSelecionada.nome_cliente || 'sem cliente'} ({maquinaSelecionada.status})
+                                            </p>
+                                            {movimento.tipo !== 'retirar' && (
+                                                <>
+                                                    <select style={styles.input} value={movimento.id_cliente} onChange={(e) => setMovimento({ ...movimento, id_cliente: e.target.value })}>
+                                                        <option value="">Cliente de destino *</option>
+                                                        {clientes.filter((c) => c.id !== maquinaSelecionada.id_cliente).map((c) => (
+                                                            <option key={c.id} value={c.id}>{c.nome_cliente}</option>
+                                                        ))}
+                                                    </select>
+                                                    <input style={styles.input} placeholder="Nome do local (opcional)" value={movimento.nome_local} onChange={(e) => setMovimento({ ...movimento, nome_local: e.target.value })} />
+                                                    <select style={styles.input} value={movimento.status_destino} onChange={(e) => setMovimento({ ...movimento, status_destino: e.target.value })}>
+                                                        <option value="">Status: Ativa (padrão)</option>
+                                                        <option value="Ativa">Ativa</option>
+                                                        <option value="Em Teste">Em Teste</option>
+                                                    </select>
+                                                    <select style={styles.input} value={movimento.id_vendedor} onChange={(e) => setMovimento({ ...movimento, id_vendedor: e.target.value })}>
+                                                        <option value="">Vendedor responsável</option>
+                                                        {vendedores.map((v) => (
+                                                            <option key={v.id} value={v.id}>{v.nome} — Carteira {v.carteira}</option>
+                                                        ))}
+                                                    </select>
+                                                    <select style={styles.input} value={movimento.id_produto} onChange={(e) => setMovimento({ ...movimento, id_produto: e.target.value })}>
+                                                        <option value="">Produto</option>
+                                                        {produtos.map((p) => (
+                                                            <option key={p.id} value={p.id}>{p.nome} ({p.unidade})</option>
+                                                        ))}
+                                                    </select>
+                                                    <input style={styles.input} placeholder="Valor unitário (ex: 8,50)" value={movimento.valor_unitario_atual} onChange={(e) => setMovimento({ ...movimento, valor_unitario_atual: e.target.value })} />
+                                                </>
+                                            )}
+                                            {movimento.tipo === 'retirar' && (
+                                                <select style={styles.input} value={movimento.status_destino} onChange={(e) => setMovimento({ ...movimento, status_destino: e.target.value })}>
+                                                    <option value="">Destino: Em Estoque (padrão)</option>
+                                                    <option value="Em Estoque">Em Estoque</option>
+                                                    <option value="Manutenção">Manutenção</option>
+                                                    <option value="Bloqueada">Bloqueada</option>
+                                                </select>
+                                            )}
+                                            <div>
+                                                <label style={styles.painelLabel}>Data da movimentação</label>
+                                                <input style={styles.input} type="date" value={movimento.data} onChange={(e) => setMovimento({ ...movimento, data: e.target.value })} />
+                                            </div>
+                                            <input style={styles.input} placeholder="Motivo / observação" value={movimento.motivo} onChange={(e) => setMovimento({ ...movimento, motivo: e.target.value })} />
+                                            <p style={{ color: '#f59e0b', fontSize: '12px', margin: 0 }}>
+                                                Vendedor, produto, valor, nome do local e operadores autorizados do cliente anterior são limpos (ou substituídos pelos informados).
+                                            </p>
+                                            <button style={styles.botaoSalvar} disabled={salvandoMov} onClick={confirmarMovimento}>
+                                                {salvandoMov ? 'Salvando...' : 'Confirmar movimentação'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {podeGerenciar && (
                                     <div style={styles.secaoOperadores}>
@@ -536,7 +667,8 @@ export default function Maquinas() {
                                                 {historicoVinculo.map((h) => (
                                                     <div key={h.id} style={styles.operadorItem}>
                                                         <span>
-                                                            📅 {formatarData(h.data_vigencia)} — {h.nome_cliente || '—'} ({h.status})
+                                                            📅 {formatarData(h.data_vigencia)} — {h.tipo === 'retirar' ? `Retirada de ${h.nome_cliente_anterior || '—'}` : h.tipo === 'transferir' ? `Transferida de ${h.nome_cliente_anterior || '—'} para ${h.nome_cliente || '—'}` : h.tipo === 'instalar' ? `Instalada em ${h.nome_cliente || '—'}` : (h.nome_cliente || 'Sem cliente')} ({h.status})
+                                                            {h.observacao ? ` · ${h.observacao}` : ''}
                                                             {h.criado_por ? ` · ${h.criado_por}` : ''}
                                                         </span>
                                                     </div>
